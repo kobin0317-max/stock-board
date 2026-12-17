@@ -1,0 +1,65 @@
+# 장중에 5분마다 시세를 받아 data/에 저장하고, 사이트(GitHub Pages)를 다시 올린다.
+# GitHub의 예약 실행은 붐빌 때 몇 분에서 십여 분 늦어질 수 있다.
+name: 시세 갱신
+
+on:
+  schedule:
+    # 한국 장: 평일 09:00~15:55 (한국 시각) = 00:00~06:55 UTC
+    - cron: "*/5 0-6 * * 1-5"
+    # 미국 장: 평일 22:00~06:55 (한국 시각, 서머타임 포함) = 13:00~21:55 UTC
+    - cron: "*/5 13-21 * * 1-5"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 시세 받기와 알림 확인
+        run: python scripts/update.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+      - name: 받은 시세를 저장소에 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if ! git diff --cached --quiet; then
+            git commit -q -m "시세 갱신"
+            git pull -q --rebase
+            git push -q
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

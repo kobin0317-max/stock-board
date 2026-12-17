@@ -1,0 +1,13 @@
+{
+  "stocks": [
+    {"sym": "005930.KS", "name": "삼성전자"},
+    {"sym": "000660.KS", "name": "SK하이닉스"},
+    {"sym": "NVDA", "name": "엔비디아"},
+    {"sym": "AAPL", "name": "애플"},
+    {"sym": "^KS11", "name": "코스피"}
+  ],
+  "alerts": [
+    {"sym": "005930.KS", "dir": "above", "price": 180000},
+    {"sym": "NVDA", "dir": "below", "price": 110}
+  ]
+}

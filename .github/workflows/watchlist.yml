@@ -1,0 +1,65 @@
+# 사이트의 "추가"·"빼기" 버튼이 연 이슈를 받아 watchlist.json을 고친다.
+# 저장소 주인이 연 "[보드] ..." 이슈만 처리하고, 처리한 이슈는 결과를 남기고 닫는다.
+name: 관심 종목 바꾸기
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+# 시세 갱신(update)과 다른 그룹이라 서로 취소하지 않는다. 고치는 파일이 달라서 같이 돌아도 된다.
+concurrency:
+  group: watchlist
+  cancel-in-progress: false
+
+jobs:
+  edit:
+    if: github.event.issue.user.login == github.repository_owner && startsWith(github.event.issue.title, '[보드]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 목록 고치기
+        id: edit
+        run: python scripts/edit_watchlist.py
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+
+      - name: 바뀐 목록 저장
+        if: steps.edit.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add watchlist.json
+          git commit -q -m "관심 종목 바꾸기 (#$ISSUE)"
+          git pull -q --rebase
+          git push -q
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+
+      - name: 시세 갱신 시작
+        if: steps.edit.outputs.changed == 'true'
+        run: gh workflow run update.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: 결과를 남기고 이슈 닫기
+        if: always()
+        run: gh issue close "$ISSUE" --comment "${MESSAGE:-처리하다 문제가 생겼어요. Actions 탭에서 기록을 확인해 주세요.}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          MESSAGE: ${{ steps.edit.outputs.message }}
